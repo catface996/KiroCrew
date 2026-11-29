@@ -37,7 +37,10 @@ ALLOWED_SIBLING_IMPORTS: dict[str, set[str]] = {
     "schema": set(),  # leaf: structured-output validator, no intra-pkg deps
     "preview": set(),  # leaf: static plan preview for the graph view, stdlib ast only
     "events": set(),  # imports only the package root (__init__)
-    "registry": set(),  # leaf: background-run registry, imports only __init__ (store via DI)
+    # background-run registry, imports __init__ (store via DI); a deleted run's kept
+    # step transcripts go with it
+    "registry": {"step_transcripts"},
+    "step_transcripts": set(),  # leaf: in-memory step transcripts for the run page, stdlib only
     "agent_exec": set(),  # production agent_fn adapter; imports llm_helpers (external),
     #                       no intra-pkg siblings — an OPTIONAL adapter, not engine layer
     "agent_pool": set(),  # warm-session agent_fn adapter; imports acp.worker_pool +
@@ -50,7 +53,16 @@ ALLOWED_SIBLING_IMPORTS: dict[str, set[str]] = {
     "library": {"store", "validate"},
     "context": {"validate"},
     "budget_watch": set(),  # leaf: warn-only estimate of a run's token use, stdlib only
-    "runner": {"validate", "dsl", "events", "context", "schema", "registry", "budget_watch"},
+    "runner": {
+        "validate",
+        "dsl",
+        "events",
+        "context",
+        "schema",
+        "registry",
+        "budget_watch",
+        "step_transcripts",
+    },
     # run-to-revision update below service: handed the service, never imports it
     "update_from_run": {"library", "validate", "registry"},
     # service is the gateway-side façade ABOVE runner — composes the engine for the

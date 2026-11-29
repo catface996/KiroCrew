@@ -100,6 +100,17 @@ def _int_key(k: Any) -> Any:
         return k
 
 
+def _forget_step_transcripts(run_id: str) -> None:
+    """Drop the run's kept step transcripts (``step_transcripts``).
+
+    Imported here, not at the top: every MCP listing loads this registry, and the
+    transcripts are no listing's business (``test_mcp_listing_import_budget.py``).
+    """
+    from .step_transcripts import forget_run
+
+    forget_run(run_id)
+
+
 def _str_keyed(mapping: dict) -> dict:
     """JSON-safe view of a call_index-keyed map, ordered by key.
 
@@ -695,10 +706,11 @@ class RunRegistry:
         await _await_owned(asyncio.create_task(_write_latest()))
 
     def delete(self, run_id: str) -> bool:
-        """Forget one run and its durable record."""
+        """Forget one run, its kept step transcripts and its durable record."""
         handle = self._runs.pop(run_id, None)
         if handle is None:
             return False
+        _forget_step_transcripts(run_id)
         if self._store is not None:
             try:
                 self._store.delete(run_id)
@@ -711,6 +723,7 @@ class RunRegistry:
         handle = self._runs.pop(run_id, None)
         if handle is None:
             return False
+        _forget_step_transcripts(run_id)
         if self._store is not None:
             handle._persist_generation += 1
             if handle._persist_lock is None:

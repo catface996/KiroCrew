@@ -460,6 +460,7 @@ from conftest_resets_unreadable_files import (  # noqa: E402,F401 -- bound for p
 )
 from conftest_resets_workflows import (  # noqa: E402,F401 -- bound for pytest and importers
     _fresh_workflow_shared_node_places,
+    _fresh_workflow_step_transcripts,
 )
 
 # The in-memory Slack client and the Slack state resets.

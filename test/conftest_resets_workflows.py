@@ -29,3 +29,19 @@ def _fresh_workflow_shared_node_places(_floor_monkeypatch):
     _floor_monkeypatch.setattr(shared_nodes, "_placed", {})
     _floor_monkeypatch.setattr(shared_nodes, "_closing", set())
     _floor_monkeypatch.setattr(shared_nodes, "_teardowns", set())
+
+
+@per_test_guard
+def _fresh_workflow_step_transcripts(_floor_monkeypatch):
+    """Start every test with no kept workflow step transcript.
+
+    ``step_transcripts._table`` holds every live call's transcript a test's run
+    streamed, keyed by run and call id, and ``_let_go`` the keys of those the table
+    let go, so one left by one test would answer a later test's read of the same
+    ids. Only reset when the module is loaded.
+    """
+    step_transcripts = sys.modules.get("kiro_crew.workflows.step_transcripts")
+    if step_transcripts is None:
+        return
+    _floor_monkeypatch.setattr(step_transcripts, "_table", type(step_transcripts._table)())
+    _floor_monkeypatch.setattr(step_transcripts, "_let_go", type(step_transcripts._let_go)())
