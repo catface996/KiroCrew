@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import importlib.util
 import sys
 from pathlib import Path
+from types import ModuleType
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -30,6 +32,26 @@ def _reset_ssl_bootstrap(monkeypatch):
     # on a key that is absent records no undo, so the value the code exports would
     # outlive the test and pre-empt every later bootstrap on this worker.
     forget_env_at_teardown(monkeypatch, "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", *_MARKERS)
+
+
+def _execute_a_private_copy(module_name: str, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    """Run *module_name*'s top-level code in a new module that only this test holds.
+
+    ``importlib.reload`` runs it inside the shared module instead, which keeps every
+    name the body binds: the patched stand-ins stay bound there for the rest of the
+    worker, and each function is a new object, not the one other modules imported
+    (D11). The source is found without importing the shared module, so the patches
+    never reach it either.
+    """
+    found = importlib.util.find_spec(module_name)
+    assert found is not None and found.origin is not None
+    private_name = f"_ssl_certs_probe_{module_name.replace('.', '_')}"
+    spec = importlib.util.spec_from_file_location(private_name, found.origin)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, private_name, module)
+    spec.loader.exec_module(module)
+    return module
 
 
 class TestEnsureSslCerts:
@@ -250,9 +272,8 @@ class TestEnsureSslCerts:
         assert "/etc/pki/tls/certs/ca-bundle.crt" in _CA_CANDIDATES
         assert "/etc/ssl/certs/ca-certificates.crt" in _CA_CANDIDATES
 
-    def test_cli_invokes_ensure_ssl_certs(self):
-        """Reloading cli.py must trigger _ensure_ssl_certs()."""
-        import importlib
+    def test_cli_invokes_ensure_ssl_certs(self, monkeypatch):
+        """Importing cli.py must trigger _ensure_ssl_certs()."""
         from unittest.mock import MagicMock
         from unittest.mock import patch as _patch
 
@@ -262,9 +283,7 @@ class TestEnsureSslCerts:
             _patch("kiro_crew._ssl_compat._ensure_ssl_certs", mock_fn),
             _patch("kiro_crew._llama_lib_path.drop_inherited_lib_path", mock_drop),
         ):
-            import kiro_crew.cli
-
-            importlib.reload(kiro_crew.cli)
+            _execute_a_private_copy("kiro_crew.cli", monkeypatch)
         mock_fn.assert_called()
 
     def test_macos_injects_system_trust(self, monkeypatch, tmp_path):
@@ -394,15 +413,11 @@ class TestEnsureSslCerts:
         assert _ssl_compat._TRUSTSTORE_INJECTED is False
         assert "falling back" in caplog.text
 
-    def test_gatewayd_invokes_ensure_ssl_certs(self):
+    def test_gatewayd_invokes_ensure_ssl_certs(self, monkeypatch):
         """The separate gateway process must install process-local trust."""
-        import importlib
-
         mock_fn = MagicMock()
         with patch("kiro_crew._ssl_compat._ensure_ssl_certs", mock_fn):
-            import kiro_crew.mcp_gateway.gatewayd
-
-            importlib.reload(kiro_crew.mcp_gateway.gatewayd)
+            _execute_a_private_copy("kiro_crew.mcp_gateway.gatewayd", monkeypatch)
         mock_fn.assert_called()
 
     def test_context_trust_uses_openssl_ca_count(self, monkeypatch):

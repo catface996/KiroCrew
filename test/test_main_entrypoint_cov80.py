@@ -22,7 +22,7 @@ this checkout, and coverage then attributes the executed lines elsewhere.
 
 from __future__ import annotations
 
-import importlib
+import importlib.util
 import sys
 from pathlib import Path
 from typing import Any, Dict
@@ -76,9 +76,18 @@ def order(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 def test_importing_the_module_applies_both_fixes_in_order(
     order: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A plain import runs the console + SSL fixes and stops at the guard."""
-    monkeypatch.delitem(sys.modules, "kiro_crew.__main__", raising=False)
-    module = importlib.import_module("kiro_crew.__main__")
+    """A plain import runs the console + SSL fixes and stops at the guard.
+
+    The import goes through the source loader into a private module: evicting the
+    shared ``kiro_crew.__main__`` and importing it again would leave the package
+    bound to a copy that holds this test's stand-ins (D11).
+    """
+    private_name = "_kiro_crew_main_import_probe"
+    spec = importlib.util.spec_from_file_location(private_name, _ENTRYPOINT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, private_name, module)
+    spec.loader.exec_module(module)
     assert order == ["utf8", "ssl"]
     # The guard was evaluated and declined: no CLI entry point was bound.
     assert not hasattr(module, "main")

@@ -11,6 +11,13 @@ on that worker then fails with ``AttributeError``.
 :func:`patched_sys_modules` gives a block the same view ``patch.dict`` gives it and
 restores key by key: an entry the block added is removed, an entry it changed or
 removed is put back, and every other entry stays in the table throughout.
+
+An import ends by binding the module on its parent package, so the exit undoes that
+binding with the entry: a module first imported in the block leaves its package too,
+and a package whose child the block imported again points back at the child it had.
+Otherwise ``from kiro_crew import mod`` and a ``monkeypatch.setattr("kiro_crew.mod.x",
+...)`` would reach a module the table does not hold, while ``import kiro_crew.mod``
+builds another one.
 """
 
 from __future__ import annotations
@@ -57,8 +64,33 @@ class patched_sys_modules:  # noqa: N801 - used as a function, like ``patch.dict
     ) -> None:
         table = self._table
         before = self._entered.pop()
-        for name in [name for name in list(table) if name not in before]:
-            table.pop(name, None)
+        dropped = {name: table.pop(name, None) for name in list(table) if name not in before}
+        displaced: dict[str, Any] = {}
         for name, module in before.items():
-            if table.get(name, _ABSENT) is not module:
+            current = table.get(name, _ABSENT)
+            if current is not module:
+                displaced[name] = current
                 table[name] = module
+        for name, module in dropped.items():
+            _rebind_parent(table, name, module, _ABSENT)
+        for name, module in displaced.items():
+            _rebind_parent(table, name, module, before[name])
+
+
+def _rebind_parent(table: MutableMapping[str, Any], name: str, left: Any, original: Any) -> None:
+    """Point *name*'s parent package back at *original* where the block bound *left*.
+
+    Only a binding to the very object the block left in the table is touched: a
+    package attribute that names anything else (a facade's export shadowing a
+    submodule, a stand-in the test set) is not the import's, so it stays.
+    """
+    parent_name, _, child = name.rpartition(".")
+    namespace = getattr(table.get(parent_name), "__dict__", None) if parent_name else None
+    if left is None or left is _ABSENT or not isinstance(namespace, dict):
+        return
+    if namespace.get(child, _ABSENT) is not left:
+        return
+    if original is _ABSENT or original is None:
+        del namespace[child]
+    else:
+        namespace[child] = original

@@ -444,22 +444,27 @@ class TestNoTunnelIsProcessScoped:
     consult rather than its own copy of the check.
     """
 
-    def test_the_declared_default_allows_publishing(self):
+    def test_the_declared_default_allows_publishing(self, monkeypatch):
         """The module default must be "publishing allowed".
 
-        Read off a freshly reloaded module rather than the live value, so a prior
-        test that set the flag cannot make this pass or fail. An install that never
-        passes ``--no-tunnel`` has to behave exactly as it did before.
+        Read off a private copy of the module, run fresh from its source, rather than
+        the live value, so a prior test that set the flag cannot make this pass or
+        fail. A reload would run that source inside the shared module and rebind its
+        functions for every later test (D11). An install that never passes
+        ``--no-tunnel`` has to behave exactly as it did before.
         """
-        import importlib
+        import importlib.util
+        import sys
 
-        import kiro_crew.tunnel as tunnel_mod
-
-        try:
-            fresh = importlib.reload(tunnel_mod)
-            assert fresh.publish_disabled() is False
-        finally:
-            importlib.reload(tunnel_mod).set_publish_disabled(False)
+        found = importlib.util.find_spec("kiro_crew.tunnel")
+        assert found is not None and found.origin is not None
+        private_name = "_tunnel_declared_default_probe"
+        spec = importlib.util.spec_from_file_location(private_name, found.origin)
+        assert spec is not None and spec.loader is not None
+        fresh = importlib.util.module_from_spec(spec)
+        monkeypatch.setitem(sys.modules, private_name, fresh)
+        spec.loader.exec_module(fresh)
+        assert fresh.publish_disabled() is False
 
     def test_set_publish_disabled_round_trips(self):
         from kiro_crew.tunnel import publish_disabled, set_publish_disabled

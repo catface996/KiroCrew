@@ -7,6 +7,7 @@ restore touches only the entries the block changed.
 
 from __future__ import annotations
 
+import importlib.util
 import sys
 import types
 from unittest.mock import patch
@@ -127,3 +128,68 @@ def test_the_default_table_is_sys_modules_and_the_package_stays_bound() -> None:
         assert sys.modules["kiro_crew"] is kiro_crew
     assert name not in sys.modules
     assert sys.modules["kiro_crew"] is kiro_crew
+
+
+def _package_table() -> tuple[dict, types.ModuleType, types.ModuleType]:
+    package, child = types.ModuleType("pkg"), types.ModuleType("pkg.child")
+    package.child = child
+    return {"pkg": package, "pkg.child": child}, package, child
+
+
+def test_a_module_first_imported_in_the_block_leaves_its_package_too() -> None:
+    """An import binds the module on its parent; the exit takes both away.
+
+    A binding left behind would hand ``from pkg import fresh`` a module the table
+    does not hold, while ``import pkg.fresh`` builds a second one.
+    """
+    table, package, _ = _package_table()
+    with patched_sys_modules(_table=table):
+        fresh = types.ModuleType("pkg.fresh")
+        table["pkg.fresh"] = fresh
+        package.fresh = fresh
+    assert "pkg.fresh" not in table
+    assert not hasattr(package, "fresh")
+
+
+def test_a_child_imported_again_in_the_block_is_bound_back_on_its_package() -> None:
+    table, package, child = _package_table()
+    with patched_sys_modules(_table=table):
+        again = types.ModuleType("pkg.child")
+        table["pkg.child"] = again
+        package.child = again
+    assert table["pkg.child"] is child
+    assert package.child is child
+
+
+def test_a_package_attribute_the_import_did_not_bind_is_left_alone() -> None:
+    """A facade name that shadows its submodule on purpose is not the import's."""
+    table, package, _ = _package_table()
+    export = object()
+    package.child = export
+    with patched_sys_modules({"pkg.blocked": None}, _table=table):
+        table["pkg.child"] = types.ModuleType("pkg.child")
+        table["pkg.other"] = types.ModuleType("pkg.other")
+        package.blocked = "set by the test"
+    assert package.child is export
+    assert package.blocked == "set by the test"
+
+
+def test_a_real_import_in_the_block_leaves_no_binding_on_its_package(tmp_path, monkeypatch) -> None:
+    root = "module_table_binding_probe"
+    (tmp_path / root).mkdir()
+    (tmp_path / root / "__init__.py").write_text("", encoding="utf-8")
+    (tmp_path / root / "child.py").write_text("VALUE = 1\n", encoding="utf-8")
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    spec = importlib.util.spec_from_file_location(
+        root, tmp_path / root / "__init__.py", submodule_search_locations=[str(tmp_path / root)]
+    )
+    assert spec is not None and spec.loader is not None
+    package = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, root, package)
+    spec.loader.exec_module(package)
+
+    with patched_sys_modules():
+        child = importlib.import_module(f"{root}.child")
+        assert package.child is child
+    assert f"{root}.child" not in sys.modules
+    assert not hasattr(package, "child")
