@@ -6430,6 +6430,12 @@
         "untracked": "Some servers are not tracked",
         "list_label": "MCP servers in this session"
       },
+      "turnClock": {
+        "running_for": "Running for {{elapsed}}",
+        "notify_offer": "Notify me when done",
+        "notify_offer_hint": "Shows a desktop notification when a chat finishes while you are away from this window.",
+        "dismiss_offer": "Don't offer again"
+      },
       "taskProgressBar": {
         "all_tasks_complete": "All tasks complete",
         "current_task": "Current task",
