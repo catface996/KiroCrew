@@ -1,6 +1,6 @@
 /**
  * Isolated capture entry for the apps-3 batch of the error-state sweep
- * (ops-mission-control, papyrus, spec-builder, workflows, mochi,
+ * (ops-mission-control, papyrus, workflows, mochi,
  * TrustAppModal, Library page).
  *
  * WHY ISOLATED: these failure states only appear once a request against a

@@ -17,5 +17,4 @@ issue-radar
 mochi
 ops-mission-control
 papyrus
-spec-builder
 workflows
