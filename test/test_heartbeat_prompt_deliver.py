@@ -121,7 +121,11 @@ class TestPromptDashboardDeliver:
         assert state.push_slots_update.call_count == int(ran)
         if ran:
             state.notify.assert_called_once_with(
-                "heartbeat", "Heartbeat", "CR check\n\nFix these", meta={"slot": "chat-1"}
+                "heartbeat",
+                "Heartbeat",
+                "CR check\n\nFix these",
+                meta={"slot": "chat-1"},
+                i18n={"id": "heartbeat_result"},
             )
         else:
             state.notify.assert_not_called()
@@ -246,7 +250,11 @@ class TestDashboardSlotInjectDeliver:
             ("assistant", "Heartbeat\n\nresult", "msg msg-a")
         ]
         state.notify.assert_called_once_with(
-            "heartbeat", "Heartbeat", "test\n\nresult", meta={"slot": "chat-1-1776476208"}
+            "heartbeat",
+            "Heartbeat",
+            "test\n\nresult",
+            meta={"slot": "chat-1-1776476208"},
+            i18n={"id": "heartbeat_result"},
         )
 
     @pytest.mark.asyncio()
